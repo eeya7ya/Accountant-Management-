@@ -61,7 +61,11 @@ public class InvoicesView extends VBox {
     }
 
     private void refresh() {
-        table.setItems(FXCollections.observableArrayList(service.list(null)));
+        var data = FXCollections.observableArrayList(service.list(null));
+        javafx.application.Platform.runLater(() -> {
+            table.setItems(data);
+            table.refresh();
+        });
     }
 
     private static TableColumn<Invoice, String> col(String title, java.util.function.Function<Invoice, String> v) {

@@ -1,7 +1,9 @@
 package com.ams.ui;
 
 import com.ams.config.AppConfig;
+import com.ams.dao.TenantDao;
 import com.ams.domain.Session;
+import com.ams.domain.Tenant;
 import com.ams.i18n.I18n;
 import com.ams.service.EmailService;
 import jakarta.mail.MessagingException;
@@ -9,7 +11,17 @@ import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
+import java.math.BigDecimal;
+
 public class SettingsView extends VBox {
+
+    private final TenantDao tenantDao = new TenantDao();
+
+    private TextField nameField;
+    private TextField countryField;
+    private TextField currencyField;
+    private TextField gstField;
+    private TextField trnField;
 
     public SettingsView() {
         setSpacing(16);
@@ -23,17 +35,55 @@ public class SettingsView extends VBox {
         getChildren().addAll(company, email, gateway, pos);
     }
 
-    private GridPane companyForm() {
+    private VBox companyForm() {
         GridPane g = grid();
         var t = Session.tenant();
         int r = 0;
-        g.addRow(r++, new Label("Name"), readOnly(t == null ? "" : t.name));
-        g.addRow(r++, new Label("Country"), readOnly(t == null ? "" : t.country));
-        g.addRow(r++, new Label("Currency"), readOnly(t == null ? "" : t.currency));
-        g.addRow(r++, new Label("GST %"), readOnly(t == null ? "" : t.gstPercent.toPlainString()));
-        g.addRow(r++, new Label("TRN"), readOnly(t == null ? "" : (t.trn == null ? "" : t.trn)));
-        g.add(new Label("(Edit values in application.properties or via tenants table.)"), 0, r, 2, 1);
-        return g;
+
+        nameField = editable(t == null ? "" : t.name);
+        countryField = editable(t == null ? "" : t.country);
+        currencyField = editable(t == null ? "" : t.currency);
+        gstField = editable(t == null || t.gstPercent == null ? "" : t.gstPercent.toPlainString());
+        trnField = editable(t == null || t.trn == null ? "" : t.trn);
+
+        g.addRow(r++, new Label("Name"), nameField);
+        g.addRow(r++, new Label("Country"), countryField);
+        g.addRow(r++, new Label("Currency"), currencyField);
+        g.addRow(r++, new Label("GST %"), gstField);
+        g.addRow(r++, new Label("TRN"), trnField);
+
+        Button save = new Button(I18n.t("action.save"));
+        save.getStyleClass().add("btn-primary");
+        save.setOnAction(e -> saveCompany());
+
+        Label hint = new Label("(Email/Gateway/POS values live in application.properties.)");
+
+        VBox box = new VBox(8, g, save, hint);
+        box.setPadding(new Insets(0, 0, 8, 0));
+        return box;
+    }
+
+    private void saveCompany() {
+        Tenant t = Session.tenant();
+        if (t == null) {
+            new Alert(Alert.AlertType.ERROR, "No active tenant").showAndWait();
+            return;
+        }
+        try {
+            t.name = nameField.getText().trim();
+            t.country = countryField.getText().trim();
+            t.currency = currencyField.getText().trim();
+            t.trn = trnField.getText().trim().isEmpty() ? null : trnField.getText().trim();
+            String gst = gstField.getText().trim();
+            t.gstPercent = gst.isEmpty() ? BigDecimal.ZERO : new BigDecimal(gst);
+
+            tenantDao.update(t);
+            new Alert(Alert.AlertType.INFORMATION, I18n.t("msg.saved")).showAndWait();
+        } catch (NumberFormatException ex) {
+            new Alert(Alert.AlertType.ERROR, "GST % must be a number").showAndWait();
+        } catch (RuntimeException ex) {
+            new Alert(Alert.AlertType.ERROR, ex.getMessage()).showAndWait();
+        }
     }
 
     private GridPane emailForm() {
@@ -83,6 +133,12 @@ public class SettingsView extends VBox {
         g.setHgap(8); g.setVgap(8);
         g.setPadding(new Insets(12));
         return g;
+    }
+
+    private static TextField editable(String v) {
+        TextField t = new TextField(v);
+        t.setPrefColumnCount(28);
+        return t;
     }
 
     private static TextField readOnly(String v) {

@@ -39,4 +39,10 @@ public class TenantDao {
             t.name, t.trn, t.country, t.currency, t.locale,
             t.gstPercent, t.address, t.phone, t.email, t.active);
     }
+
+    public void update(Tenant t) {
+        Sql.update(
+            "UPDATE tenants SET name=?, trn=?, country=?, currency=?, gst_percent=? WHERE id=?",
+            t.name, t.trn, t.country, t.currency, t.gstPercent, t.id);
+    }
 }

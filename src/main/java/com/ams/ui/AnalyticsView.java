@@ -2,12 +2,13 @@ package com.ams.ui;
 
 import com.ams.i18n.I18n;
 import com.ams.service.AnalyticsService;
-import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -19,11 +20,12 @@ public class AnalyticsView extends VBox {
     private final ToggleGroup grouping = new ToggleGroup();
     private final RadioButton daily = new RadioButton(I18n.t("analytics.daily"));
     private final RadioButton monthly = new RadioButton(I18n.t("analytics.monthly"));
-    private final BorderPane chartHost = new BorderPane();
-    private final BorderPane topClientsHost = new BorderPane();
+    private final StackPane chartHost = new StackPane();
+    private final StackPane topClientsHost = new StackPane();
 
     public AnalyticsView() {
         setSpacing(12);
+        setPadding(new Insets(12));
 
         daily.setToggleGroup(grouping);
         monthly.setToggleGroup(grouping);
@@ -39,6 +41,10 @@ public class AnalyticsView extends VBox {
                 new Separator(javafx.geometry.Orientation.VERTICAL),
                 daily, monthly, apply);
         bar.setPadding(new Insets(0, 0, 8, 0));
+        bar.setAlignment(Pos.CENTER_LEFT);
+
+        chartHost.setMinHeight(280);
+        topClientsHost.setMinHeight(280);
 
         getChildren().addAll(bar, chartHost, topClientsHost);
         VBox.setVgrow(chartHost, Priority.ALWAYS);
@@ -50,24 +56,53 @@ public class AnalyticsView extends VBox {
         LocalDate from = fromPick.getValue();
         LocalDate to = toPick.getValue();
 
-        CategoryAxis x = new CategoryAxis();
-        NumberAxis y = new NumberAxis();
-        BarChart<String, Number> chart = new BarChart<>(x, y);
-        chart.setTitle(I18n.t("analytics.revenue"));
-        XYChart.Series<String, Number> s = new XYChart.Series<>();
         List<AnalyticsService.TimeSeriesPoint> pts = monthly.isSelected()
                 ? service.monthlyRevenue(from, to)
                 : service.dailyRevenue(from, to);
-        for (var p : pts) s.getData().add(new XYChart.Data<>(p.label(), p.value()));
-        chart.getData().add(s);
-        chart.setLegendVisible(false);
-        chartHost.setCenter(chart);
 
-        PieChart pie = new PieChart();
-        pie.setTitle(I18n.t("analytics.top_clients"));
-        for (var c : service.topClients(from, to, 5)) {
-            pie.getData().add(new PieChart.Data(c.name(), c.total().doubleValue()));
+        chartHost.getChildren().clear();
+        if (pts.isEmpty() || pts.stream().allMatch(p -> p.value() == null || p.value().signum() == 0)) {
+            chartHost.getChildren().add(placeholder(I18n.t("analytics.revenue")));
+        } else {
+            CategoryAxis x = new CategoryAxis();
+            NumberAxis y = new NumberAxis();
+            BarChart<String, Number> chart = new BarChart<>(x, y);
+            chart.setTitle(I18n.t("analytics.revenue"));
+            chart.setLegendVisible(false);
+            chart.setAnimated(false);
+            XYChart.Series<String, Number> s = new XYChart.Series<>();
+            for (var p : pts) {
+                BigDecimal v = p.value() == null ? BigDecimal.ZERO : p.value();
+                s.getData().add(new XYChart.Data<>(p.label(), v.doubleValue()));
+            }
+            chart.getData().add(s);
+            chartHost.getChildren().add(chart);
         }
-        topClientsHost.setCenter(pie);
+
+        List<AnalyticsService.ClientRevenue> clients = service.topClients(from, to, 5);
+        topClientsHost.getChildren().clear();
+        if (clients.isEmpty() || clients.stream().allMatch(c -> c.total() == null || c.total().signum() == 0)) {
+            topClientsHost.getChildren().add(placeholder(I18n.t("analytics.top_clients")));
+        } else {
+            PieChart pie = new PieChart();
+            pie.setTitle(I18n.t("analytics.top_clients"));
+            pie.setAnimated(false);
+            for (var c : clients) {
+                pie.getData().add(new PieChart.Data(c.name(), c.total().doubleValue()));
+            }
+            topClientsHost.getChildren().add(pie);
+        }
+    }
+
+    private static StackPane placeholder(String title) {
+        Label t = new Label(title);
+        t.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+        Label msg = new Label("No data for the selected range");
+        msg.setStyle("-fx-text-fill: #888;");
+        VBox box = new VBox(8, t, msg);
+        box.setAlignment(Pos.CENTER);
+        StackPane p = new StackPane(box);
+        p.setStyle("-fx-background-color: #fafafa; -fx-border-color: #e0e0e0; -fx-border-width: 1; -fx-border-radius: 4;");
+        return p;
     }
 }
