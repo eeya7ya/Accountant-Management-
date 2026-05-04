@@ -74,6 +74,8 @@
     -fx-border-color: #4f46e5 transparent transparent transparent;
     -fx-border-width: 0;
 }
+.sidebar .nav-item.nav-group { -fx-text-fill: #6b7280; -fx-font-size: 12px; -fx-font-weight: bold; }
+.sidebar .nav-children .nav-item { -fx-padding: 8 16 8 36; -fx-font-size: 12px; }
 .sidebar-footer-label {
     -fx-text-fill: #6b7280;
     -fx-padding: 0 16 0 20;

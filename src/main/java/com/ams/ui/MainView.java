@@ -4,29 +4,39 @@ import com.ams.App;
 import com.ams.domain.Session;
 import com.ams.i18n.I18n;
 import com.ams.service.AuthService;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 public class MainView extends BorderPane {
 
+    /** Lets child views (e.g. dashboard cards) request a section switch. */
+    public interface Navigator { void go(String key); }
+
     private final Map<String, Supplier<Node>> sections = new LinkedHashMap<>();
+    private final Map<String, Label> navItems = new LinkedHashMap<>();
     private Label activeLabel;
+    private final Navigator navigator = this::showSection;
 
     public MainView() {
         I18n.applyOrientation(this);
 
-        sections.put("nav.dashboard", DashboardView::new);
+        sections.put("nav.dashboard", () -> new DashboardView(navigator));
+        sections.put("nav.items",     ItemsView::new);
         sections.put("nav.clients",   ClientsView::new);
         sections.put("nav.invoices",  InvoicesView::new);
         sections.put("nav.payments",  PaymentsView::new);
+        sections.put("nav.vendors",   VendorsView::new);
+        sections.put("nav.bills",     BillsView::new);
+        sections.put("nav.expenses",  ExpensesView::new);
         sections.put("nav.pos",       PosView::new);
+        sections.put("nav.reports",   ReportsView::new);
         sections.put("nav.analytics", AnalyticsView::new);
         sections.put("nav.company",   CompanyView::new);
         sections.put("nav.settings",  SettingsView::new);
@@ -48,14 +58,15 @@ public class MainView extends BorderPane {
         brand.getStyleClass().add("sidebar-title");
         sidebar.getChildren().add(brand);
 
-        for (String key : sections.keySet()) {
-            Label item = new Label(I18n.t(key));
-            item.getStyleClass().add("nav-item");
-            item.setMaxWidth(Double.MAX_VALUE);
-            item.setOnMouseClicked(e -> showSection(key));
-            item.setUserData(key);
-            sidebar.getChildren().add(item);
-        }
+        sidebar.getChildren().add(navLeaf("nav.dashboard"));
+        sidebar.getChildren().add(navLeaf("nav.items"));
+        sidebar.getChildren().add(navGroup("nav.sales", List.of("nav.clients", "nav.invoices", "nav.payments")));
+        sidebar.getChildren().add(navGroup("nav.purchases", List.of("nav.vendors", "nav.bills", "nav.expenses")));
+        sidebar.getChildren().add(navGroup("nav.banking", List.of("nav.pos")));
+        sidebar.getChildren().add(navLeaf("nav.reports"));
+        sidebar.getChildren().add(navLeaf("nav.analytics"));
+        sidebar.getChildren().add(navLeaf("nav.company"));
+        sidebar.getChildren().add(navLeaf("nav.settings"));
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -71,12 +82,49 @@ public class MainView extends BorderPane {
         return sidebar;
     }
 
+    private Label navLeaf(String key) {
+        Label item = new Label(I18n.t(key));
+        item.getStyleClass().add("nav-item");
+        item.setMaxWidth(Double.MAX_VALUE);
+        item.setUserData(key);
+        item.setOnMouseClicked(e -> showSection(key));
+        navItems.put(key, item);
+        return item;
+    }
+
+    private VBox navGroup(String groupKey, List<String> children) {
+        Label header = new Label(I18n.t(groupKey) + "  ▸");
+        header.getStyleClass().addAll("nav-item", "nav-group");
+        header.setMaxWidth(Double.MAX_VALUE);
+
+        VBox childBox = new VBox();
+        childBox.getStyleClass().add("nav-children");
+        childBox.setVisible(false);
+        childBox.setManaged(false);
+        for (String key : children) childBox.getChildren().add(navLeaf(key));
+
+        header.setOnMouseClicked(e -> {
+            boolean open = !childBox.isVisible();
+            childBox.setVisible(open);
+            childBox.setManaged(open);
+            header.setText(I18n.t(groupKey) + (open ? "  ▾" : "  ▸"));
+        });
+
+        return new VBox(header, childBox);
+    }
+
     private void showSection(String key) {
+        if (!sections.containsKey(key)) return;
         if (activeLabel != null) activeLabel.getStyleClass().remove("active");
-        for (Node n : ((VBox) getLeft()).getChildren()) {
-            if (n instanceof Label l && key.equals(l.getUserData())) {
-                l.getStyleClass().add("active");
-                activeLabel = l;
+        Label l = navItems.get(key);
+        if (l != null) {
+            l.getStyleClass().add("active");
+            activeLabel = l;
+            // Make sure parent group is expanded.
+            Node parent = l.getParent();
+            if (parent instanceof VBox v && v.getStyleClass().contains("nav-children")) {
+                v.setVisible(true);
+                v.setManaged(true);
             }
         }
         Node content = sections.get(key).get();
