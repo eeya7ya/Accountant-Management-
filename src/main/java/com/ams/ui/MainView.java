@@ -28,6 +28,7 @@ public class MainView extends BorderPane {
         sections.put("nav.payments",  PaymentsView::new);
         sections.put("nav.pos",       PosView::new);
         sections.put("nav.analytics", AnalyticsView::new);
+        sections.put("nav.company",   CompanyView::new);
         sections.put("nav.settings",  SettingsView::new);
 
         setLeft(buildSidebar());
@@ -40,12 +41,16 @@ public class MainView extends BorderPane {
         sidebar.setPrefWidth(220);
         sidebar.setMinWidth(220);
 
-        Label brand = new Label(I18n.t("app.title"));
+        var t = Session.tenant();
+        String brandText = (t == null || t.name == null || t.name.isBlank())
+                ? I18n.t("app.title") : t.name;
+        Label brand = new Label(brandText);
         brand.getStyleClass().add("sidebar-title");
         sidebar.getChildren().add(brand);
 
         for (String key : sections.keySet()) {
             Label item = new Label(I18n.t(key));
+            item.getStyleClass().add("nav-item");
             item.setMaxWidth(Double.MAX_VALUE);
             item.setOnMouseClicked(e -> showSection(key));
             item.setUserData(key);
@@ -56,9 +61,10 @@ public class MainView extends BorderPane {
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
         Label user = new Label(Session.user() == null ? "" : Session.user().fullName);
-        user.setStyle("-fx-text-fill: #9ca3af; -fx-padding: 0 16 0 16;");
+        user.getStyleClass().add("sidebar-footer-label");
 
         Label logout = new Label(I18n.t("nav.logout"));
+        logout.getStyleClass().add("sidebar-footer-link");
         logout.setOnMouseClicked(e -> { new AuthService().logout(); App.showLogin(); });
 
         sidebar.getChildren().addAll(spacer, user, logout);
@@ -74,12 +80,27 @@ public class MainView extends BorderPane {
             }
         }
         Node content = sections.get(key).get();
-        BorderPane wrapper = new BorderPane(content);
-        wrapper.setPadding(new Insets(20));
-        Label header = new Label(I18n.t(key));
-        header.getStyleClass().add("section-header");
+
+        Label title = new Label(I18n.t(key));
+        title.getStyleClass().add("section-title");
+
+        HBox header = new HBox(title);
+        header.getStyleClass().add("section-bar");
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        header.getChildren().add(spacer);
+
+        if (content instanceof DashboardView dv) {
+            header.getChildren().add(dv.dateRangePill());
+        }
+
+        BorderPane wrapper = new BorderPane();
         wrapper.setTop(header);
-        BorderPane.setAlignment(header, Pos.CENTER_LEFT);
+        StackPane scroller = new StackPane(content);
+        scroller.getStyleClass().add("content-area");
+        wrapper.setCenter(scroller);
         setCenter(wrapper);
     }
 }
