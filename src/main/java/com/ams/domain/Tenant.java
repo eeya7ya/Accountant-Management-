@@ -14,4 +14,8 @@ public class Tenant {
     public String phone;
     public String email;
     public boolean active = true;
+    /** MM-DD, e.g. "01-01" for January 1. */
+    public String financialYearStart = "01-01";
+    public String logoPath;
+    public boolean setupCompleted = false;
 }
